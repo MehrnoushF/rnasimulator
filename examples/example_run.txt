@@ -1,0 +1,11 @@
+Example command used to generate RNA sequences:
+
+python main.py -n 5 -o ../examples/example_output.fasta
+
+This command generates 5 RNA sequences and saves them
+to the examples/example_output.fasta file.
+
+Example terminal output:
+
+Successfully generated 5 RNA sequences.
+Output written to: ../examples/example_output.fasta

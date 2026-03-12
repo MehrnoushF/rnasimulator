@@ -1,0 +1,434 @@
+RNA Sequence Simulator - Pseudocode
+
+==================================================
+1. DATA DEFINITIONS
+==================================================
+
+VALID_RNA_BASES = [A, U, G, C]
+
+AMBIGUITY_BASES = [N, R, Y, W, S, K, M, B, D, H, V]
+
+START_CODON = "AUG"
+
+STOP_CODONS = ["UAA", "UAG", "UGA"]
+
+Each generated sequence will store:
+- sequence_id: unique name such as seq_001
+- sequence_string: final RNA sequence
+- sequence_type: "complete" or "partial"
+- flanked_status: "yes" or "no"
+- length: total nucleotide count
+- gc_content: percentage of G and C nucleotides
+- ambiguity_content: percentage of ambiguous nucleotides
+- fasta_header: formatted description line
+
+Program inputs from command line:
+- number_of_sequences
+- output_file
+- minimum_length
+- maximum_length
+- flanking_probability
+- maximum_flank_length
+- complete_orf_probability
+
+==================================================
+2. LIBRARY FUNCTIONS (sequence_lib.py)
+==================================================
+
+FUNCTION get_gc_content(sequence)
+    INPUT: RNA sequence string
+    OUTPUT: float percentage of G and C bases
+
+    IF sequence length is 0
+        RETURN 0.0
+    END IF
+
+    SET gc_count = 0
+
+    FOR each base in sequence
+        IF base is G OR base is C
+            INCREMENT gc_count by 1
+        END IF
+    END FOR
+
+    SET gc_percent = (gc_count / sequence length) * 100
+    RETURN gc_percent
+END FUNCTION
+
+
+FUNCTION get_ambiguity_content(sequence)
+    INPUT: RNA sequence string
+    OUTPUT: float percentage of ambiguous bases
+
+    IF sequence length is 0
+        RETURN 0.0
+    END IF
+
+    SET ambiguity_count = 0
+
+    FOR each base in sequence
+        IF base is in AMBIGUITY_BASES
+            INCREMENT ambiguity_count by 1
+        END IF
+    END FOR
+
+    SET ambiguity_percent = (ambiguity_count / sequence length) * 100
+    RETURN ambiguity_percent
+END FUNCTION
+
+
+FUNCTION generate_random_codon()
+    INPUT: none
+    OUTPUT: 3-character RNA codon
+
+    CHOOSE first_base randomly from VALID_RNA_BASES
+    CHOOSE second_base randomly from VALID_RNA_BASES
+    CHOOSE third_base randomly from VALID_RNA_BASES
+
+    COMBINE the three bases into one string
+    RETURN codon
+END FUNCTION
+
+
+FUNCTION is_start_codon(codon)
+    INPUT: codon string
+    OUTPUT: boolean
+
+    IF codon equals START_CODON
+        RETURN True
+    ELSE
+        RETURN False
+    END IF
+END FUNCTION
+
+
+FUNCTION is_stop_codon(codon)
+    INPUT: codon string
+    OUTPUT: boolean
+
+    IF codon is in STOP_CODONS
+        RETURN True
+    ELSE
+        RETURN False
+    END IF
+END FUNCTION
+
+
+FUNCTION generate_random_sequence(length)
+    INPUT: integer length
+    OUTPUT: RNA string of requested length
+
+    SET sequence = empty string
+
+    FOR i from 1 to length
+        CHOOSE random_base from VALID_RNA_BASES
+        APPEND random_base to sequence
+    END FOR
+
+    RETURN sequence
+END FUNCTION
+
+
+FUNCTION write_fasta(sequences, output_file)
+    INPUT:
+        sequences = list of tuples:
+            (header, sequence_string, metadata)
+        output_file = file path
+    OUTPUT: none
+
+    OPEN output_file for writing
+
+    FOR each record in sequences
+        EXTRACT header and sequence_string
+        WRITE ">" + header to file
+        WRITE sequence_string to file
+    END FOR
+
+    CLOSE file
+END FUNCTION
+
+==================================================
+3. SIMULATOR CLASS (simulator.py)
+==================================================
+
+CLASS Simulator
+
+    FUNCTION __init__(
+        number_of_sequences,
+        minimum_length,
+        maximum_length,
+        flanking_probability,
+        maximum_flank_length,
+        complete_orf_probability,
+        output_file
+    )
+        STORE all input parameters as object attributes
+    END FUNCTION
+
+
+    FUNCTION generate_complete_orf(target_length)
+        INPUT: target_length as integer
+        OUTPUT: complete ORF sequence
+
+        GOAL:
+        - sequence starts with AUG
+        - sequence ends with one stop codon
+        - middle region is made of codons
+        - stop codon should appear only at the end if possible
+
+        IF target_length is less than 6
+            SET target_length = 6
+        END IF
+
+        ADJUST target_length so it is a multiple of 3
+        IF target_length is still less than 6
+            SET target_length = 6
+        END IF
+
+        SET sequence = START_CODON
+        SET middle_codon_count = (target_length / 3) - 2
+
+        FOR each middle codon position
+            REPEAT
+                GENERATE random codon
+            UNTIL codon is not a stop codon
+
+            APPEND codon to sequence
+        END FOR
+
+        CHOOSE random_stop from STOP_CODONS
+        APPEND random_stop to sequence
+
+        RETURN sequence
+    END FUNCTION
+
+
+    FUNCTION generate_partial_orf(target_length)
+        INPUT: target_length as integer
+        OUTPUT: partial RNA sequence
+
+        GENERATE random RNA sequence of target_length
+        RETURN sequence
+    END FUNCTION
+
+
+    FUNCTION add_flanks(core_sequence)
+        INPUT: ORF sequence
+        OUTPUT: final sequence and flanked status
+
+        CHOOSE random number between 0 and 1
+
+        IF random number is less than flanking_probability
+            CHOOSE left_flank_length randomly between 0 and maximum_flank_length
+            CHOOSE right_flank_length randomly between 0 and maximum_flank_length
+
+            GENERATE left_flank using random RNA sequence
+            GENERATE right_flank using random RNA sequence
+
+            SET final_sequence = left_flank + core_sequence + right_flank
+            SET flanked_status = "yes"
+        ELSE
+            SET final_sequence = core_sequence
+            SET flanked_status = "no"
+        END IF
+
+        RETURN final_sequence, flanked_status
+    END FUNCTION
+
+
+    FUNCTION build_header(sequence_id, final_sequence, sequence_type, flanked_status)
+        INPUT:
+            sequence_id
+            final_sequence
+            sequence_type
+            flanked_status
+        OUTPUT: FASTA header string
+
+        CALCULATE length = length of final_sequence
+        CALCULATE gc_content using get_gc_content(final_sequence)
+        CALCULATE ambiguity_content using get_ambiguity_content(final_sequence)
+
+        FORMAT header like:
+        sequence_id length=... gc_content=... ambiguity=... type=... flanked=...
+
+        RETURN header
+    END FUNCTION
+
+
+    FUNCTION generate_one_sequence(index)
+        INPUT: sequence index
+        OUTPUT: tuple of (header, final_sequence)
+
+        CREATE sequence_id such as seq_001 using index
+
+        CHOOSE random target_length between minimum_length and maximum_length
+
+        CHOOSE random number between 0 and 1
+
+        IF random number is less than complete_orf_probability
+            SET sequence_type = "complete"
+            GENERATE core_sequence using generate_complete_orf(target_length)
+        ELSE
+            SET sequence_type = "partial"
+            GENERATE core_sequence using generate_partial_orf(target_length)
+        END IF
+
+        ADD flanks to core_sequence
+        RECEIVE final_sequence and flanked_status
+
+        BUILD header using metadata
+
+        RETURN (header, final_sequence)
+    END FUNCTION
+
+
+    FUNCTION generate_all_sequences()
+        INPUT: none
+        OUTPUT: list of sequence records
+
+        SET records = empty list
+
+        FOR index from 1 to number_of_sequences
+            GENERATE one sequence record
+            APPEND record to records
+        END FOR
+
+        RETURN records
+    END FUNCTION
+
+
+    FUNCTION save_sequences()
+        INPUT: none
+        OUTPUT: none
+
+        CALL generate_all_sequences()
+        STORE result in records
+
+        CALL write_fasta(records, output_file)
+    END FUNCTION
+
+END CLASS
+
+==================================================
+4. MAIN PROGRAM FLOW (main.py)
+==================================================
+
+FUNCTION parse_arguments()
+    CREATE argument parser
+
+    ADD argument:
+        -n / --num-sequences
+        type = integer
+        default = 10
+
+    ADD argument:
+        -o / --output
+        type = string
+        default = "sequences.fasta"
+
+    ADD argument:
+        --min-length
+        type = integer
+        default = 150
+
+    ADD argument:
+        --max-length
+        type = integer
+        default = 900
+
+    ADD argument:
+        --flank-probability
+        type = float
+        default = 0.5
+
+    ADD argument:
+        --max-flank-length
+        type = integer
+        default = 100
+
+    ADD argument:
+        --complete-probability
+        type = float
+        default = 0.7
+
+    RETURN parsed arguments
+END FUNCTION
+
+
+FUNCTION validate_arguments(args)
+    IF num_sequences is less than 1
+        PRINT error message
+        EXIT with code 1
+    END IF
+
+    IF min_length is less than 1
+        PRINT error message
+        EXIT with code 1
+    END IF
+
+    IF max_length is less than min_length
+        PRINT error message
+        EXIT with code 1
+    END IF
+
+    IF flank_probability is less than 0 OR greater than 1
+        PRINT error message
+        EXIT with code 1
+    END IF
+
+    IF complete_probability is less than 0 OR greater than 1
+        PRINT error message
+        EXIT with code 1
+    END IF
+
+    IF max_flank_length is less than 0
+        PRINT error message
+        EXIT with code 1
+    END IF
+END FUNCTION
+
+
+FUNCTION main()
+    PARSE command-line arguments
+    VALIDATE arguments
+
+    CREATE Simulator object using parsed arguments
+
+    TRY
+        CALL simulator.save_sequences()
+        PRINT success message with number of generated sequences
+        PRINT success message with output file path
+        EXIT with code 0
+    CATCH file or runtime error
+        PRINT meaningful error message to stderr
+        EXIT with code 1
+    END TRY
+END FUNCTION
+
+
+IF program is run directly
+    CALL main()
+END IF
+
+==================================================
+5. OVERALL PROGRAM LOGIC SUMMARY
+==================================================
+
+START program
+READ command-line arguments
+VALIDATE input values
+CREATE simulator object
+
+FOR each requested sequence
+    CHOOSE sequence length
+    CHOOSE whether sequence is complete or partial
+    GENERATE ORF or random sequence
+    MAYBE add left and right flanks
+    CALCULATE metadata
+    FORMAT FASTA header
+    STORE sequence record
+END FOR
+
+WRITE all sequence records to output FASTA file
+PRINT success messages
+END program
